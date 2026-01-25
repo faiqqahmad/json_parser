@@ -1,0 +1,187 @@
+TCP Chat System Spec (C++ Networking Project)
+===========================================
+
+Overview
+--------
+Build a TCP-based chat system that forces you to handle real TCP concerns:
+- TCP is a byte stream (requires message framing)
+- partial reads/writes
+- backpressure (slow consumers)
+- timeouts and liveness detection
+- clean disconnects and graceful shutdown
+- observability and robustness
+
+Core Components
+---------------
+1) Server
+- Accepts TCP connections on a configurable host/port
+- Manages connected clients and chat rooms
+- Routes messages, enforces limits, handles disconnects cleanly
+
+2) Client
+- Connects to server
+- Reads user input, sends commands/messages
+- Displays incoming messages asynchronously (without blocking typing)
+
+3) Protocol
+- A small application protocol over TCP with:
+  - message framing
+  - identity (at least username)
+  - commands (join/leave/list/whisper)
+  - error responses
+
+
+Phase 1 — Minimal Working Chat (Framing + Broadcast)
+---------------------------------------------------
+Server Requirements
+- Accept multiple simultaneous clients.
+- Each client must set a username before sending chat messages.
+- Support a single global room:
+  - broadcast a message from one client to all others.
+- When a client disconnects:
+  - server removes it from active clients
+  - server broadcasts a “user left” event.
+
+Client Requirements
+- Connect and set username.
+- Send chat messages typed by user.
+- Display messages received from server continuously.
+
+Protocol Requirements (Must-have)
+- Framing: every message must be clearly delimited (length-prefixed or delimiter-based; choose one and document it).
+- Define message types at minimum:
+  - SET_NAME
+  - CHAT
+  - SERVER_EVENT
+  - ERROR
+
+Correctness Requirements
+- Server must not crash on malformed frames or invalid message types.
+- Chat must remain functional if one client is slow or stops reading (define what happens: drop messages, disconnect, etc.).
+
+
+Phase 2 — Rooms + Commands + Permissions
+---------------------------------------
+Server Requirements
+- Support multiple rooms:
+  - JOIN <room>
+  - LEAVE
+  - LIST_ROOMS
+  - LIST_USERS [room]
+- Default room is lobby.
+- Messages go only to users in the same room.
+- Implement direct messages:
+  - WHISPER <user> <text>
+
+Client Requirements
+- Provide command input:
+  - /join room
+  - /rooms
+  - /users
+  - /w user message
+- Show clear formatting for:
+  - room messages
+  - whispers
+  - server events
+  - errors
+
+Protocol Requirements
+- Define request/response structure for commands:
+  - success responses
+  - error codes + messages
+- Define server events:
+  - user joined/left room
+  - user renamed (if supported)
+  - room created (optional)
+
+Safety/Abuse Requirements
+- Rate-limit messages per client (document thresholds).
+- Enforce max message size and max username size.
+
+
+Phase 3 — Backpressure, Reliability, and “Real Server Behavior”
+--------------------------------------------------------------
+Backpressure Requirements (Slow Clients)
+- Server must not allow one slow client to:
+  - block broadcasting to others
+  - grow unbounded memory buffers
+- Define policy for slow consumers:
+  - bounded per-client outgoing queue
+  - when full: disconnect client OR drop oldest OR drop newest (choose and document)
+
+Timeouts & Liveness
+- Server must detect dead clients:
+  - idle timeout OR heartbeat protocol
+- Support heartbeat:
+  - server sends PING
+  - client responds PONG
+  - server disconnects on missed heartbeats.
+
+Connection Lifecycle
+- Graceful shutdown:
+  - server stops accepting new connections
+  - existing clients receive a shutdown event
+  - server closes connections cleanly.
+
+Observability Requirements
+- Server metrics reported periodically (stdout is fine):
+  - connected clients
+  - messages/sec
+  - bytes in/out
+  - dropped/disconnected due to backpressure
+  - parse errors / invalid frames
+
+
+Phase 4 — Performance & Robustness Upgrades (Capstone Tier)
+-----------------------------------------------------------
+Scalability Targets (Pick realistic numbers)
+- Support at least:
+  - 1,000 connected clients on localhost
+  - sustained broadcast throughput (define target: e.g., 5k msgs/sec)
+- Server must maintain bounded memory usage under load.
+
+Protocol Evolution
+- Add protocol version negotiation:
+  - client sends version
+  - server accepts/rejects with reason
+- Add compression toggle (optional).
+
+Security-ish Additions (Optional)
+- Simple auth token (pre-shared) to prevent open relay.
+- Flood protection beyond simple rate limits.
+
+Testing Requirements
+- Automated tests for:
+  - framing correctness (including partial frames)
+  - malformed input (random bytes, oversized lengths)
+  - backpressure policy (slow consumer simulation)
+  - reconnect behavior
+
+
+Recommended Command Set (User-facing)
+-------------------------------------
+Client commands (example)
+- /name alice
+- /join games
+- /rooms
+- /users
+- /w bob hey
+- /quit
+
+Server CLI flags
+- --host, --port
+- --max-msg-bytes
+- --max-clients
+- --idle-timeout
+- --max-queue-bytes (or messages)
+
+
+Difficulty Modes (Choose one)
+-----------------------------
+Mode A: Threaded server (simpler to start)
+- One thread per connection (or a small pool)
+
+Mode B: Event-driven server (harder, more scalable)
+- Single-thread event loop + non-blocking sockets
+
+Both are valuable; Mode A is typically faster for the first pass.
