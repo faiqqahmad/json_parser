@@ -8,8 +8,7 @@
 #include <stdexcept>
 #include <format>
 
-
-int main() {
+void setup() {
 
     try {
         // Create the socket instance
@@ -35,19 +34,26 @@ int main() {
         socklen_t address_len = socklen_t(sizeof(address));
 
         unlink(SOCK_PATH.c_str()); 
-
         int bind_value = bind(socket_fd, (struct sockaddr*)&address, address_len);
-
         if (bind_value != 0) {
             throw std::runtime_error("Socket instance could not be bound to a port: " + std::string(strerror(errno)));
         }
+
+        int backlog_limit = 5;
+        int listen_val = listen(socket_fd, backlog_limit);
+
+        if (listen_val != 0) {
+            throw std::runtime_error(std::format("Listing on socket {} failed: ", socket_fd, std::string(strerror(errno))));
+        }
+
+        std::cout << std::format("Setup for socket id {} is complete!", socket_fd);
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << std::endl;
-        return 1;
     }
+}
 
-    std::cout << "Finished!" << std::endl;
-    std::cout << __cplusplus << std::endl;
 
+int main() {
+    setup();
     return 0;
 }
