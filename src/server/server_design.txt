@@ -1,2 +1,25 @@
 
-Create a loop
+Creating the Server
+
+include <sys/un.h>
+
+socket()
+    this socket function creates an actual socket endpoint object and returns the associated id, aka file descriptor
+
+    this function takes 3 arguments:
+    1.
+    use the socket() function to output a file descriptor ( the file descriptor is an id that will be used to refer to the socket later)
+    check if the socket() function returns a negative value, if so, it failed
+
+bind()
+
+    this takes 3 arguments:
+    1. file descriptor for the relevant socket call
+    2. pointer to a const struct sockaddr *
+        a. use AF_UNIX as the family parameter
+        b. here is the struct definition:
+        struct sockaddr {
+            sa_family_t     sa_family;    // 2 bytes (usually)
+            const char*            socket_path[14];  // …
+        };
+    3. addrlen (socklen_t)
