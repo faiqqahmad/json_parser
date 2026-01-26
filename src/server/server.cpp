@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <format>
 
-void setup() {
+int setup() {
 
     try {
         // Create the socket instance
@@ -47,13 +47,45 @@ void setup() {
         }
 
         std::cout << std::format("Setup for socket id {} is complete!", socket_fd);
+        return socket_fd;
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << std::endl;
     }
+    return -1;
+}
+
+int acceptClient(int socket_fd) {
+    sockaddr_un client_addr{};
+    socklen_t client_size = sizeof(client_addr);
+    struct sockaddr new_client;
+    socklen_t new_client_len = sizeof(new_client);
+    return accept(socket_fd, (struct sockaddr*)&new_client, &new_client_len);
+}
+
+void readMsgs() {
+    int max_msg_size = 64;
+
+    // iterate through all the client ids
+    // try to read
+
 }
 
 
 int main() {
-    setup();
+    int socket_fd = setup();
+
+    std::vector<int> client_ids(10);
+    
+    while (true) {
+        int check_client = acceptClient(socket_fd);
+        std::cout << "Current client " << check_client << std::endl;
+        char output[64]; 
+        int n = read(4,output, sizeof(output));
+        if (n > 0) {
+            std::cout << "This is the output: " << output << std::endl;
+        }
+        close(check_client);
+    }
+
     return 0;
 }
