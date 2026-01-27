@@ -7,6 +7,8 @@
 #include <cerrno>
 #include <stdexcept>
 #include <format>
+#include <vector>
+#include <sys/select.h> 
 
 int setup() {
 
@@ -46,7 +48,7 @@ int setup() {
             throw std::runtime_error(std::format("Listing on socket {} failed: ", socket_fd, std::string(strerror(errno))));
         }
 
-        std::cout << std::format("Setup for socket id {} is complete!", socket_fd);
+        std::cout << std::format("Setup for socket id {} is complete!", socket_fd) << std::endl;
         return socket_fd;
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << std::endl;
@@ -62,30 +64,60 @@ int acceptClient(int socket_fd) {
     return accept(socket_fd, (struct sockaddr*)&new_client, &new_client_len);
 }
 
-void readMsgs() {
-    int max_msg_size = 64;
-
-    // iterate through all the client ids
-    // try to read
-
-}
-
 
 int main() {
     int socket_fd = setup();
+    if (socket_fd < 0) return 1;
 
-    std::vector<int> client_ids(10);
-    
+    std::vector<int> client_ids;
+
     while (true) {
-        int check_client = acceptClient(socket_fd);
-        std::cout << "Current client " << check_client << std::endl;
-        char output[64]; 
-        int n = read(4,output, sizeof(output));
-        if (n > 0) {
-            std::cout << "This is the output: " << output << std::endl;
+        fd_set read_vals;
+        FD_ZERO(&read_vals);
+        FD_SET(socket_fd, &read_vals);
+        int max_val = socket_fd;
+        for (int cfd : client_ids) {
+            FD_SET(cfd, &read_vals);
+            if (cfd > max_val) max_val = cfd;
         }
-        close(check_client);
+        int ready = select(max_val + 1, &read_vals, NULL, NULL, NULL);
+        if (ready < 0) {
+            perror("select");
+            break;
+        }
+
+        if (FD_ISSET(socket_fd, &read_vals)) {
+            int client_fd = acceptClient(socket_fd);
+            if (client_fd >= 0) {
+                client_ids.push_back(client_fd);
+                std::cout << "New client: " << client_fd << std::endl;
+            } else {
+                perror("accept");
+            }
+        }
+
+        for (auto it = client_ids.begin(); it != client_ids.end(); ) {
+            int cfd = *it;
+
+            if (!FD_ISSET(cfd, &read_vals)) {
+                it++;
+                continue;
+            }
+
+            char output[1024];
+            ssize_t n = read(cfd, output, sizeof(output) - 1);
+            if (n <= 0) {
+                // disconnected or error
+                close(cfd);
+                it = client_ids.erase(it);
+            } else {
+                output[n] = '\0';
+                std::cout << "Client " << cfd << ": " << output << std::endl;
+                ++it;
+            }
+        }
     }
 
+    close(socket_fd);
     return 0;
 }

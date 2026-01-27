@@ -29,8 +29,12 @@ int main() {
         int len = sizeof(client_addr);
         if (connect(socket_fd, (struct sockaddr*)& client_addr, len) == 0) {
             std::cout << "Connection for client is successful" << std::endl;
-            std::string message = "TESTING";
-            write(socket_fd, message.c_str(), sizeof(message));
+            std::string message;
+            while (true) {
+                std::cin >> message;
+                write(socket_fd, message.c_str(), sizeof(message));
+            }
+
         } else {
             std::cout << "Failed" << std::endl;
         }
